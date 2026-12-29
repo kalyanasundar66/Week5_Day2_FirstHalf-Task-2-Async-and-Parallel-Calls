@@ -5,7 +5,7 @@
 
 An asynchronous Python application that demonstrates how to execute multiple Large Language Model (LLM) API requests sequentially and concurrently using Python's `asyncio` and OpenAI's `AsyncOpenAI` client.
 
-The project compares sequential and parallel execution performance, limits concurrent API requests using `asyncio.Semaphore`, handles individual request failures without stopping other requests, and displays execution progress using `tqdm`.
+The project compares sequential and parallel execution performance, controls concurrent API requests using `asyncio.Semaphore`, handles individual request failures without losing successful results, and displays execution progress using `tqdm.asyncio`.
 
 ---
 
@@ -14,12 +14,13 @@ The project compares sequential and parallel execution performance, limits concu
 The main objectives of this project are:
 
 - Implement asynchronous LLM API calls using `AsyncOpenAI`.
-- Create an asynchronous `ask(q)` function.
+- Create an asynchronous `async def ask(q)` function.
 - Execute 10 questions sequentially.
 - Execute the same 10 questions concurrently using `asyncio.gather()`.
 - Compare sequential and parallel execution times.
-- Control concurrent API requests using `asyncio.Semaphore(3)`.
-- Handle individual API failures without losing successful results.
+- Limit concurrent API requests using `asyncio.Semaphore(3)`.
+- Handle individual request failures using `return_exceptions=True`.
+- Preserve successful results when another request fails.
 - Display a results table containing question, status, and execution time.
 - Implement a progress bar using `tqdm.asyncio`.
 
@@ -74,6 +75,12 @@ Async and Parallel Calls/
 └── README.md
 ```
 
+**Configuration files:**
+
+- `.env`: Local API credentials and application configuration. Not committed to Git.
+- `.env.example`: Safe configuration template containing placeholder credentials.
+- `.gitignore`: Prevents sensitive and unnecessary files from being committed.
+
 ---
 
 ## 4. Installation and Setup
@@ -119,21 +126,21 @@ Add the following configuration:
 GROQ_API_KEY=your_groq_api_key_here
 
 OPENAI_BASE_URL=https://api.groq.com/openai/v1
-
 LLM_MODEL=openai/gpt-oss-120b
 
 MAX_CONCURRENCY=3
-
 REQUEST_TIMEOUT=60
-
 RATE_LIMIT_COOLDOWN=65
 ```
 
 Replace `your_groq_api_key_here` with your actual Groq API key.
 
-**Important:** Never upload `.env` or expose your API key on GitHub.
+**Security:**
 
-The `.env.example` file contains placeholder configuration for other developers.
+- Never upload `.env` to GitHub.
+- Never expose your actual API key.
+- Use `.env.example` as a configuration template.
+- Keep credentials in environment variables.
 
 ---
 
@@ -154,7 +161,7 @@ Main functionality:
 - Reads model and timeout settings from environment variables.
 - Provides a function to close the API client.
 
-Example:
+Implementation example:
 
 ```python
 async def ask(q):
@@ -177,10 +184,11 @@ Sequential execution processes questions one after another.
 Implementation:
 
 ```python
-async def run_sequential(questions):
-    results = []
+async def run_sequential(questions=QUESTIONS):
 
     start_time = time.perf_counter()
+
+    results = []
 
     for question in questions:
         result = await run_single(question)
@@ -206,7 +214,7 @@ gathered_results = await asyncio.gather(
 )
 ```
 
-Using `return_exceptions=True` allows the application to collect individual failures without cancelling all other requests.
+Using `return_exceptions=True` allows the application to collect individual failures without immediately stopping other requests.
 
 ### Task 4: Concurrency Control
 
@@ -223,6 +231,12 @@ async def limited_request(question):
 ```
 
 The semaphore ensures that no more than three requests execute concurrently when the configured concurrency is three.
+
+The maximum concurrency is configurable through `.env`.
+
+```env
+MAX_CONCURRENCY=3
+```
 
 ### Task 5: Partial Failure Handling
 
@@ -246,19 +260,48 @@ Question 2    FAILED
 Question 3    SUCCESS
 ```
 
-### Task 6: Progress Bar
+The application handles both individual API failures and unexpected task-level failures.
+
+### Task 6: Results Table
+
+File: `src/report.py`
+
+The application displays:
+
+- Question
+- Status
+- Execution time
+- Error information for failed requests
+
+Example:
+
+```text
+==========================================================
+Question                                            Status       Time
+----------------------------------------------------------
+What is artificial intelligence?                    SUCCESS      0.85
+Explain machine learning in simple terms.           SUCCESS      0.92
+What is deep learning?                              SUCCESS      0.76
+==========================================================
+```
+
+### Task 7: Progress Bar (Bonus Challenge)
 
 File: `src/progress_benchmark.py`
 
 The bonus implementation uses `tqdm.asyncio` to display progress while executing concurrent requests.
 
-Run the progress-bar example:
+Implementation:
 
-```bash
-python -m examples.progress_demo
+```python
+results = await tqdm.gather(
+    *tasks,
+    total=len(tasks),
+    desc="Processing Questions"
+)
 ```
 
-The progress bar displays the completion status of the submitted requests.
+The progress bar displays completed requests during asynchronous execution.
 
 ---
 
@@ -278,8 +321,9 @@ The application:
 2. Waits for the configured cooldown period.
 3. Executes 10 questions concurrently.
 4. Limits concurrency to the configured maximum.
-5. Displays both execution result tables.
-6. Compares total execution times.
+5. Displays sequential execution results.
+6. Displays parallel execution results.
+7. Compares total execution times.
 
 ### Progress Bar Demo
 
@@ -291,7 +335,7 @@ python -m examples.progress_demo
 
 This executes the questions concurrently and displays a progress bar.
 
-**Note:** API execution requires a valid API key and available provider quota. The cooldown setting is a configurable delay between benchmark runs; it does not guarantee that provider rate limits or daily quotas will reset.
+**API note:** Both examples require a valid API key and available provider quota. The cooldown setting adds a configurable delay; it does not guarantee that provider rate limits or daily quotas will reset.
 
 ---
 
@@ -315,11 +359,7 @@ The following results were recorded during a successful benchmark execution.
 | Speedup | 2.96x |
 | Time improvement | 66.20% |
 
-### Performance Improvement
-
-Parallel execution significantly reduced the total execution time compared with sequential execution.
-
-The speedup is calculated as:
+### Speedup Calculation
 
 ```text
 Speedup = Sequential Time / Parallel Time
@@ -329,7 +369,7 @@ Speedup = Sequential Time / Parallel Time
         = 2.96x
 ```
 
-Time improvement:
+### Time Improvement Calculation
 
 ```text
 Improvement =
@@ -341,9 +381,11 @@ Improvement =
 = 66.20%
 ```
 
-**Observation:** Parallel execution was approximately 2.96 times faster than sequential execution in this benchmark.
+**Observation:**
 
-Actual performance can vary depending on API response time, network conditions, provider load, and rate limits.
+Parallel execution was approximately 2.96 times faster than sequential execution in this benchmark.
+
+Actual execution times may vary depending on API response time, network conditions, provider load, and rate limits.
 
 ---
 
@@ -361,19 +403,22 @@ python -m pytest -v
 
 | Test | Description |
 |---|---|
-| test_async_client_import | Verifies asynchronous client module import |
+| test_async_client_import | Verifies asynchronous client import |
 | test_empty_question | Checks empty-question validation |
-| test_whitespace_question | Checks whitespace-question validation |
+| test_whitespace_question | Checks whitespace validation |
 | test_sequential_execution | Tests sequential execution |
 | test_parallel_execution | Tests parallel execution |
-| test_partial_failure | Tests individual request failure handling |
-| test_concurrency_limit | Verifies the maximum concurrency limit |
+| test_partial_failure | Tests API failure handling |
+| test_concurrency_limit | Verifies maximum concurrency |
 | test_invalid_concurrency | Checks invalid concurrency configuration |
+| test_progress_bar_execution | Tests progress-bar execution |
+| test_progress_bar_invalid_concurrency | Checks progress-bar concurrency validation |
+| test_unexpected_task_failure_does_not_lose_results | Tests unexpected task failure handling |
 
-### Latest Test Results
+### Latest Test Execution
 
 ```text
-collected 8 items
+collected 11 items
 
 tests/test_async_client.py::test_async_client_import PASSED
 tests/test_async_client.py::test_empty_question PASSED
@@ -384,13 +429,18 @@ tests/test_benchmark.py::test_parallel_execution PASSED
 tests/test_benchmark.py::test_partial_failure PASSED
 tests/test_benchmark.py::test_concurrency_limit PASSED
 tests/test_benchmark.py::test_invalid_concurrency PASSED
+tests/test_benchmark.py::test_progress_bar_execution PASSED
+tests/test_benchmark.py::test_progress_bar_invalid_concurrency PASSED
+tests/test_benchmark.py::test_unexpected_task_failure_does_not_lose_results PASSED
 
 ========================
-8 passed in 2.82s
+11 passed in 3.25s
 ========================
 ```
 
-**Test status: 8 passed, 0 failed.**
+**Test status: 11 passed, 0 failed.**
+
+The tests use mocked asynchronous requests where appropriate, avoiding unnecessary real API calls.
 
 ---
 
@@ -429,9 +479,11 @@ Displays progress while asynchronous tasks are running.
 | Sequential execution was slow | Implemented concurrent execution |
 | Too many simultaneous requests | Added asyncio.Semaphore |
 | One API call failed | Used return_exceptions=True and individual error handling |
+| Unexpected task-level exception | Added independent failure handling and automated test |
 | Measuring execution performance | Used time.perf_counter() |
 | Monitoring asynchronous execution | Integrated tqdm.asyncio |
 | API rate limits | Added configurable cooldown and concurrency settings |
+| Verifying progress-bar behaviour | Added automated progress-bar tests |
 
 ---
 
@@ -473,6 +525,8 @@ The benchmark demonstrated a 2.96x speedup and a 66.20% reduction in execution t
 
 The project also demonstrates independent failure handling, progress monitoring, environment-based configuration, and automated testing.
 
+The implementation includes the bonus progress-bar challenge using `tqdm.asyncio`.
+
 ---
 
 ## Author
@@ -481,7 +535,7 @@ The project also demonstrates independent failure handling, progress monitoring,
 
 GitHub: [@kalyanasundar66](https://github.com/kalyanasundar66)
 
-Project Repository:
+### Project Repository
 
 [Week5_Day2_FirstHalf-Task-2-Async-and-Parallel-Calls](https://github.com/kalyanasundar66/Week5_Day2_FirstHalf-Task-2-Async-and-Parallel-Calls)
 
@@ -491,4 +545,6 @@ Project Repository:
 
 **Topic:** Async and Parallel Calls
 
-**Status:** Implementation completed; 8 automated tests passed.
+**Status:** Core implementation and bonus challenge completed.
+
+**Automated Tests:** 11 passed, 0 failed.

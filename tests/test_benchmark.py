@@ -137,3 +137,79 @@ async def test_invalid_concurrency(mock_ask):
             ["Question 1"],
             max_concurrency=0
         )
+        
+
+@pytest.mark.asyncio
+async def test_progress_bar_execution(mock_ask):
+    from src.progress_benchmark import run_parallel_with_progress
+
+    questions = [
+        "Question 1",
+        "Question 2",
+        "Question 3"
+    ]
+
+    results, total_time = await run_parallel_with_progress(
+        questions,
+        max_concurrency=3
+    )
+
+    assert len(results) == 3
+    assert all(
+        result["status"] == "SUCCESS"
+        for result in results
+    )
+    assert total_time > 0
+
+
+@pytest.mark.asyncio
+async def test_progress_bar_invalid_concurrency():
+    from src.progress_benchmark import run_parallel_with_progress
+
+    with pytest.raises(ValueError):
+        await run_parallel_with_progress(
+            ["Question 1"],
+            max_concurrency=0
+        )
+
+
+@pytest.mark.asyncio
+async def test_unexpected_task_failure_does_not_lose_results(
+    monkeypatch
+):
+    async def fake_run_single(question):
+        if question == "Unexpected failure":
+            raise RuntimeError("Unexpected task error")
+
+        return {
+            "question": question,
+            "status": "SUCCESS",
+            "time": 0.05,
+            "answer": f"Answer: {question}"
+        }
+
+    monkeypatch.setattr(
+        benchmark,
+        "run_single",
+        fake_run_single
+    )
+
+    questions = [
+        "Question 1",
+        "Unexpected failure",
+        "Question 3"
+    ]
+
+    results, total_time = await benchmark.run_parallel(
+        questions,
+        max_concurrency=3
+    )
+
+    assert len(results) == 3
+    assert results[0]["status"] == "SUCCESS"
+    assert results[1]["status"] == "FAILED"
+    assert results[2]["status"] == "SUCCESS"
+
+    assert "Unexpected task error" in results[1]["error"]
+    assert total_time > 0
+

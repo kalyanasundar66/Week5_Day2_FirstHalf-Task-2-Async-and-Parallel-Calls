@@ -1,9 +1,27 @@
+
+# Environment variables and secrets
 .env
+.env.*
+
+# Allow the example configuration
+!.env.example
+
+# Python virtual environment
 .venv/
+venv/
+
+# Python cache
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+# Generated logs
 logs/*.log
 logs/*.csv
+
+# Keep logs folder in Git
+!logs/.gitkeep
+
+# IDE settings
 .vscode/
 .idea/
