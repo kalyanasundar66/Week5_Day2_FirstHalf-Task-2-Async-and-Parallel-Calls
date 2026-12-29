@@ -1,38 +1,48 @@
+
 # Async and Parallel LLM Calls
 
-## Project Overview
+## Week 5 – Day 2 – First Half – Task 2
 
-This project demonstrates how to make asynchronous and parallel Large Language Model (LLM) API calls using Python's `asyncio` library and the OpenAI-compatible API.
+An asynchronous Python application that demonstrates how to execute multiple Large Language Model (LLM) API requests sequentially and concurrently using Python's `asyncio` and OpenAI's `AsyncOpenAI` client.
 
-The project compares sequential and parallel execution to measure performance improvements when processing multiple LLM requests.
+The project compares sequential and parallel execution performance, limits concurrent API requests using `asyncio.Semaphore`, handles individual request failures without stopping other requests, and displays execution progress using `tqdm`.
 
-It also demonstrates concurrency control, asynchronous progress tracking, execution-time measurement, and error handling.
+---
 
-## Objectives
+## 1. Project Objectives
+
+The main objectives of this project are:
 
 - Implement asynchronous LLM API calls using `AsyncOpenAI`.
-- Execute multiple LLM requests sequentially and in parallel.
-- Control concurrent API requests using `asyncio.Semaphore`.
-- Measure execution time for sequential and parallel processing.
-- Compare performance and calculate speedup.
-- Display real-time progress using `tqdm`.
-- Handle API errors and failed requests.
-- Test asynchronous functionality using `pytest` and `pytest-asyncio`.
+- Create an asynchronous `ask(q)` function.
+- Execute 10 questions sequentially.
+- Execute the same 10 questions concurrently using `asyncio.gather()`.
+- Compare sequential and parallel execution times.
+- Control concurrent API requests using `asyncio.Semaphore(3)`.
+- Handle individual API failures without losing successful results.
+- Display a results table containing question, status, and execution time.
+- Implement a progress bar using `tqdm.asyncio`.
 
-## Technologies Used
+---
+
+## 2. Technologies Used
 
 | Technology | Purpose |
 |---|---|
 | Python 3.14 | Programming language |
+| AsyncOpenAI | Asynchronous LLM API client |
 | asyncio | Asynchronous programming |
-| OpenAI Python SDK | LLM API integration |
-| Groq API | LLM inference provider |
+| asyncio.gather() | Concurrent task execution |
+| asyncio.Semaphore | Concurrency control |
 | python-dotenv | Environment variable management |
 | tqdm | Progress bar |
-| pytest | Unit testing |
+| pytest | Automated testing |
 | pytest-asyncio | Asynchronous testing |
+| Groq API | LLM API provider |
 
-## Project Structure
+---
+
+## 3. Project Structure
 
 ```text
 Async and Parallel Calls/
@@ -60,324 +70,425 @@ Async and Parallel Calls/
 ├── .env.example
 ├── .gitignore
 ├── requirements.txt
+├── pytest.ini
 └── README.md
 ```
 
-## Installation and Setup
+---
 
-### 1. Clone the repository
+## 4. Installation and Setup
+
+### Step 1: Clone the Repository
 
 ```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
-cd "Async and Parallel Calls"
+git clone https://github.com/kalyanasundar66/Week5_Day2_FirstHalf-Task-2-Async-and-Parallel-Calls.git
 ```
 
-Alternatively, open the existing project folder in VS Code.
+Navigate to the project directory:
 
-### 2. Create a virtual environment
+```bash
+cd Week5_Day2_FirstHalf-Task-2-Async-and-Parallel-Calls
+```
+
+### Step 2: Create a Virtual Environment
 
 ```bash
 python -m venv .venv
 ```
 
-Activate it in Windows PowerShell:
+Activate the virtual environment on Windows PowerShell:
 
 ```powershell
-.\.venv\Scripts\Activate.ps1
+.venv\Scripts\Activate.ps1
 ```
 
-### 3. Install dependencies
+### Step 3: Install Dependencies
 
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install --upgrade pip
+pip install -r requirements.txt
 ```
 
-### 4. Configure environment variables
+### Step 4: Configure Environment Variables
 
-Create a `.env` file in the project root:
+Create a `.env` file in the project root directory.
+
+Add the following configuration:
 
 ```env
-GROQ_API_KEY=your_groq_api_key
+GROQ_API_KEY=your_groq_api_key_here
+
 OPENAI_BASE_URL=https://api.groq.com/openai/v1
+
 LLM_MODEL=openai/gpt-oss-120b
+
 MAX_CONCURRENCY=3
+
 REQUEST_TIMEOUT=60
+
+RATE_LIMIT_COOLDOWN=65
 ```
 
-Replace `your_groq_api_key` with your actual Groq API key.
+Replace `your_groq_api_key_here` with your actual Groq API key.
 
-**Security:** Never commit your `.env` file or expose your API key publicly.
+**Important:** Never upload `.env` or expose your API key on GitHub.
 
-### 5. Verify the API key
+The `.env.example` file contains placeholder configuration for other developers.
 
-```bash
-python -c "from dotenv import load_dotenv; import os; load_dotenv(); print('API key loaded:', bool(os.getenv('GROQ_API_KEY')))"
-```
+---
 
-Expected output:
+## 5. Implementation
 
-```text
-API key loaded: True
-```
-
-## Implementation
-
-### 1. Asynchronous LLM Client
+### Task 1: Asynchronous LLM Client
 
 File: `src/async_client.py`
 
-The asynchronous client uses `AsyncOpenAI` to communicate with the Groq API.
+Implemented an asynchronous LLM client using `AsyncOpenAI`.
 
 Main functionality:
 
-- Initialize an asynchronous API client.
-- Load API configuration from `.env`.
-- Send LLM requests asynchronously.
-- Return generated responses.
-- Close the API client after execution.
+- Initializes the asynchronous API client.
+- Implements `async def ask(q)`.
+- Sends prompts asynchronously to the LLM.
+- Validates empty and whitespace-only questions.
+- Reads model and timeout settings from environment variables.
+- Provides a function to close the API client.
 
-### 2. Sequential and Parallel Benchmark
+Example:
+
+```python
+async def ask(q):
+    response = await client.chat.completions.create(
+        model=model,
+        messages=[
+            {"role": "user", "content": q}
+        ]
+    )
+
+    return response.choices[0].message.content
+```
+
+### Task 2: Sequential Execution
 
 File: `src/benchmark.py`
 
-The benchmark processes 10 questions using two execution methods.
+Sequential execution processes questions one after another.
 
-**Sequential execution**
+Implementation:
 
-Each request completes before the next request starts.
+```python
+async def run_sequential(questions):
+    results = []
 
-**Parallel execution**
+    start_time = time.perf_counter()
 
-Multiple requests execute concurrently using `asyncio.gather()`.
+    for question in questions:
+        result = await run_single(question)
+        results.append(result)
 
-An `asyncio.Semaphore` controls the maximum number of simultaneous requests.
+    total_time = time.perf_counter() - start_time
+
+    return results, total_time
+```
+
+Each API request completes before the next request begins.
+
+### Task 3: Parallel Execution
+
+Parallel execution uses `asyncio.gather()` to run multiple asynchronous requests concurrently.
+
+Implementation:
+
+```python
+gathered_results = await asyncio.gather(
+    *tasks,
+    return_exceptions=True
+)
+```
+
+Using `return_exceptions=True` allows the application to collect individual failures without cancelling all other requests.
+
+### Task 4: Concurrency Control
+
+The project uses `asyncio.Semaphore(3)` to limit concurrent requests.
+
+Implementation:
 
 ```python
 semaphore = asyncio.Semaphore(max_concurrency)
+
+async def limited_request(question):
+    async with semaphore:
+        return await run_single(question)
 ```
 
-The benchmark also includes a 65-second cooldown between sequential and parallel execution to reduce the chance of hitting the API requests-per-minute limit.
+The semaphore ensures that no more than three requests execute concurrently when the configured concurrency is three.
 
-### 3. Performance Reporting
+### Task 5: Partial Failure Handling
 
-File: `src/report.py`
+Each request is executed independently.
 
-The reporting module displays:
+The application records:
 
-- Individual questions.
-- Request status.
-- Individual execution time.
-- Total sequential execution time.
-- Total parallel execution time.
-- Speedup.
-- Percentage time improvement.
+- Question
+- Request status
+- Execution time
+- Answer
+- Error message, if applicable
 
-### 4. Progress Bar Implementation
+Successful requests are retained even when another request fails.
+
+Example:
+
+```text
+Question 1    SUCCESS
+Question 2    FAILED
+Question 3    SUCCESS
+```
+
+### Task 6: Progress Bar
 
 File: `src/progress_benchmark.py`
 
-This module uses `tqdm.asyncio` to display the progress of parallel API requests.
+The bonus implementation uses `tqdm.asyncio` to display progress while executing concurrent requests.
 
-It provides:
-
-- Real-time progress tracking.
-- Asynchronous task execution.
-- Concurrency control.
-- Execution-time measurement.
-
-## Running the Project
-
-### Run the main benchmark
-
-```bash
-python -m examples.async_demo
-```
-
-This executes the sequential and parallel benchmarks and displays the performance comparison.
-
-### Run the progress bar demonstration
+Run the progress-bar example:
 
 ```bash
 python -m examples.progress_demo
 ```
 
-This executes parallel requests with a real-time progress bar.
+The progress bar displays the completion status of the submitted requests.
 
-### Run unit tests
+---
+
+## 6. Running the Application
+
+### Sequential and Parallel Benchmark
+
+Run:
 
 ```bash
-python -m pytest -v
+python -m examples.async_demo
 ```
 
-## Benchmark Questions
+The application:
 
-The project processes the following 10 questions:
+1. Executes 10 questions sequentially.
+2. Waits for the configured cooldown period.
+3. Executes 10 questions concurrently.
+4. Limits concurrency to the configured maximum.
+5. Displays both execution result tables.
+6. Compares total execution times.
 
-1. What is artificial intelligence?
-2. Explain machine learning in simple terms.
-3. What is deep learning?
-4. Explain natural language processing.
-5. What is a large language model?
-6. Explain retrieval augmented generation.
-7. What is prompt engineering?
-8. Explain Python async and await.
-9. What is an API rate limit?
-10. Explain the benefits of parallel processing.
+### Progress Bar Demo
 
-## Actual Benchmark Results
+Run:
 
-The following results were obtained from the successful benchmark execution using the Groq API.
+```bash
+python -m examples.progress_demo
+```
 
-### Sequential Execution
+This executes the questions concurrently and displays a progress bar.
 
-| Metric | Result |
-|---|---:|
-| Total questions | 10 |
-| Successful requests | 10 |
-| Failed requests | 0 |
-| Total execution time | 8.52 seconds |
+**Note:** API execution requires a valid API key and available provider quota. The cooldown setting is a configurable delay between benchmark runs; it does not guarantee that provider rate limits or daily quotas will reset.
 
-### Parallel Execution
+---
 
-| Metric | Result |
-|---|---:|
-| Total questions | 10 |
-| Successful requests | 10 |
-| Failed requests | 0 |
-| Maximum concurrency | 3 |
-| Total execution time | 3.11 seconds |
+## 7. Benchmark Results
+
+The following results were recorded during a successful benchmark execution.
+
+| Metric | Sequential | Parallel |
+|---|---:|---:|
+| Total questions | 10 | 10 |
+| Successful requests | 10 | 10 |
+| Failed requests | 0 | 0 |
+| Execution time | 8.71 sec | 2.94 sec |
 
 ### Performance Comparison
 
 | Metric | Result |
 |---|---:|
-| Sequential execution | 8.52 seconds |
-| Parallel execution | 3.11 seconds |
-| Speedup | 2.74× |
-| Time improvement | 63.46% |
+| Sequential execution | 8.71 seconds |
+| Parallel execution | 2.94 seconds |
+| Speedup | 2.96x |
+| Time improvement | 66.20% |
 
-### Performance Calculation
+### Performance Improvement
 
-**Speedup formula:**
+Parallel execution significantly reduced the total execution time compared with sequential execution.
 
-```text
-Speedup = Sequential Execution Time / Parallel Execution Time
-```
-
-Calculation:
+The speedup is calculated as:
 
 ```text
-Speedup = 8.52 / 3.11
-        = 2.74x
+Speedup = Sequential Time / Parallel Time
+
+        = 8.71 / 2.94
+
+        = 2.96x
 ```
 
-**Time improvement formula:**
+Time improvement:
 
 ```text
-Time Improvement (%) =
-((Sequential Time - Parallel Time) / Sequential Time) * 100
+Improvement =
+((Sequential Time - Parallel Time)
+ / Sequential Time) * 100
+
+= ((8.71 - 2.94) / 8.71) * 100
+
+= 66.20%
 ```
 
-Calculation:
+**Observation:** Parallel execution was approximately 2.96 times faster than sequential execution in this benchmark.
 
-```text
-Time Improvement =
-((8.52 - 3.11) / 8.52) * 100
+Actual performance can vary depending on API response time, network conditions, provider load, and rate limits.
 
-= 63.46%
-```
+---
 
-### Result Interpretation
+## 8. Automated Testing
 
-Parallel execution completed the same 10 LLM requests in 3.11 seconds, compared with 8.52 seconds for sequential execution.
+The project uses `pytest` and `pytest-asyncio` for automated testing.
 
-This represents approximately 2.74 times faster execution and a 63.46% reduction in total processing time.
-
-All 10 requests succeeded in both execution modes.
-
-## Unit Testing
-
-The project includes tests for asynchronous API client validation and benchmark functionality.
-
-Test command:
+Run all tests:
 
 ```bash
 python -m pytest -v
 ```
 
-Test coverage includes:
+### Test Cases
 
-- AsyncOpenAI client import.
-- Empty question validation.
-- Whitespace-only question validation.
-- Sequential request execution.
-- Parallel request execution.
-- Handling partial request failures.
-- Maximum concurrency validation.
-- Invalid concurrency handling.
+| Test | Description |
+|---|---|
+| test_async_client_import | Verifies asynchronous client module import |
+| test_empty_question | Checks empty-question validation |
+| test_whitespace_question | Checks whitespace-question validation |
+| test_sequential_execution | Tests sequential execution |
+| test_parallel_execution | Tests parallel execution |
+| test_partial_failure | Tests individual request failure handling |
+| test_concurrency_limit | Verifies the maximum concurrency limit |
+| test_invalid_concurrency | Checks invalid concurrency configuration |
 
-**Test result:**
+### Latest Test Results
 
 ```text
-8 passed
+collected 8 items
+
+tests/test_async_client.py::test_async_client_import PASSED
+tests/test_async_client.py::test_empty_question PASSED
+tests/test_async_client.py::test_whitespace_question PASSED
+
+tests/test_benchmark.py::test_sequential_execution PASSED
+tests/test_benchmark.py::test_parallel_execution PASSED
+tests/test_benchmark.py::test_partial_failure PASSED
+tests/test_benchmark.py::test_concurrency_limit PASSED
+tests/test_benchmark.py::test_invalid_concurrency PASSED
+
+========================
+8 passed in 2.82s
+========================
 ```
 
-All 8 unit tests passed successfully.
+**Test status: 8 passed, 0 failed.**
 
-## Key Concepts Learned
+---
 
-### Asynchronous Programming
+## 9. Key Python Concepts Learned
 
-Asynchronous programming allows a program to perform other tasks while waiting for operations such as API responses.
+### Async and Await
 
-### async and await
-
-- `async def` defines an asynchronous function.
-- `await` waits for an asynchronous operation without blocking the event loop.
+`async` defines a coroutine, while `await` suspends execution until an asynchronous operation completes.
 
 ### asyncio.gather()
 
-Executes multiple asynchronous tasks concurrently and collects their results.
+Allows multiple asynchronous operations to execute concurrently.
 
-### asyncio.Semaphore
+### asyncio.Semaphore()
 
-Limits the number of concurrent tasks to avoid sending too many requests simultaneously.
+Controls the maximum number of concurrent operations.
 
-### Performance Benchmarking
+### return_exceptions=True
 
-Measures and compares the execution time of different approaches to determine performance improvements.
+Allows individual task exceptions to be returned as results instead of immediately propagating and stopping the entire gather operation.
 
-### Progress Tracking
+### time.perf_counter()
 
-The `tqdm` library provides a visual progress bar while asynchronous requests are being processed.
+Measures elapsed execution time with high precision.
 
-## Challenges and Solutions
+### tqdm.asyncio
+
+Displays progress while asynchronous tasks are running.
+
+---
+
+## 10. Challenges and Solutions
 
 | Challenge | Solution |
 |---|---|
-| API key configuration | Used python-dotenv and `.env` |
-| API rate limits (HTTP 429) | Added a 65-second cooldown between benchmark runs |
-| Long SDK retry delays | Configured `max_retries=0` |
-| Concurrent request control | Implemented `asyncio.Semaphore` |
-| Measuring execution performance | Used Python's `time` module |
-| Asynchronous testing | Used pytest and pytest-asyncio |
+| Sequential execution was slow | Implemented concurrent execution |
+| Too many simultaneous requests | Added asyncio.Semaphore |
+| One API call failed | Used return_exceptions=True and individual error handling |
+| Measuring execution performance | Used time.perf_counter() |
+| Monitoring asynchronous execution | Integrated tqdm.asyncio |
+| API rate limits | Added configurable cooldown and concurrency settings |
 
-## Conclusion
+---
 
-This project successfully demonstrates asynchronous and parallel LLM API execution using Python.
+## 11. Security and Best Practices
 
-The benchmark showed that parallel execution processed 10 questions in 3.11 seconds, compared with 8.52 seconds for sequential execution.
+- Store API keys in `.env`.
+- Add `.env` to `.gitignore`.
+- Never commit API credentials to GitHub.
+- Use `.env.example` for placeholder configuration.
+- Use a semaphore to control concurrent requests.
+- Handle individual API failures.
+- Close the asynchronous client after execution.
+- Use automated tests to validate application behaviour.
+- Respect API provider rate limits and usage quotas.
 
-The measured results demonstrated a 2.74× speedup and a 63.46% reduction in execution time.
+---
 
-The project also provided practical experience with asynchronous programming, concurrency management, API integration, performance benchmarking, error handling, and automated testing.
+## 12. Future Improvements
+
+Potential enhancements include:
+
+- Add exponential backoff and retry handling.
+- Implement request logging and monitoring.
+- Add configurable request batching.
+- Compare multiple LLM providers.
+- Add response quality evaluation.
+- Export benchmark results to CSV.
+- Add request cancellation and timeout reporting.
+
+---
+
+## 13. Conclusion
+
+This project demonstrates how asynchronous programming can improve the performance of LLM-powered applications.
+
+By using `AsyncOpenAI`, Python's `asyncio`, `asyncio.gather()`, and `asyncio.Semaphore`, the application successfully executes multiple LLM requests concurrently while controlling resource usage.
+
+The benchmark demonstrated a 2.96x speedup and a 66.20% reduction in execution time compared with sequential execution.
+
+The project also demonstrates independent failure handling, progress monitoring, environment-based configuration, and automated testing.
+
+---
 
 ## Author
 
 **Kalyana Sundar**
 
-GitHub: https://github.com/kalyanasundar66
+GitHub: [@kalyanasundar66](https://github.com/kalyanasundar66)
 
-## License
+Project Repository:
 
-This project is intended for educational and learning purposes.
+[Week5_Day2_FirstHalf-Task-2-Async-and-Parallel-Calls](https://github.com/kalyanasundar66/Week5_Day2_FirstHalf-Task-2-Async-and-Parallel-Calls)
+
+---
+
+**Project:** Week 5 – Day 2 – First Half – Task 2
+
+**Topic:** Async and Parallel Calls
+
+**Status:** Implementation completed; 8 automated tests passed.

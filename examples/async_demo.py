@@ -1,5 +1,10 @@
 
+import os
+from dotenv import load_dotenv
 import asyncio
+
+load_dotenv()
+
 
 from src.async_client import close_client
 from src.benchmark import run_benchmark, QUESTIONS
@@ -19,7 +24,10 @@ async def main():
     print("=" * 70)
 
     print(f"Total questions       : {len(QUESTIONS)}")
-    print("Maximum concurrency  : 3")
+    print(
+    f"Maximum concurrency  : "
+    f"{os.getenv('MAX_CONCURRENCY', '3')}"
+)
 
     try:
 

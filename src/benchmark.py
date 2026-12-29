@@ -1,6 +1,7 @@
 
 import asyncio
 import time
+import os
 
 from src.async_client import ask
 
@@ -100,10 +101,34 @@ async def run_parallel(
     semaphore = asyncio.Semaphore(max_concurrency)
 
     async def limited_request(question):
+        """
+        Execute one request under the semaphore
+        and measure its execution time.
+        """
 
-        async with semaphore:
+        start_time = time.perf_counter()
 
-            return await run_single(question)
+        try:
+
+            async with semaphore:
+
+                result = await run_single(question)
+
+                return result
+
+        except Exception as error:
+
+            execution_time = (
+                time.perf_counter() - start_time
+            )
+
+            return {
+                "question": question,
+                "status": "FAILED",
+                "time": execution_time,
+                "answer": "",
+                "error": str(error)
+            }
 
     start_time = time.perf_counter()
 
@@ -126,6 +151,9 @@ async def run_parallel(
 
         if isinstance(result, BaseException):
 
+            # Handles unexpected task-level exceptions.
+            # A cancelled task may not have a normal
+            # completion duration available here.
             results.append({
                 "question": question,
                 "status": "FAILED",
@@ -146,26 +174,48 @@ async def run_parallel(
 
 async def run_benchmark():
     """
-    Execute sequential and parallel benchmarks.
+    Execute sequential and parallel benchmarks
+    using environment-based configuration.
     """
+
+    # Read configuration from environment
+    max_concurrency = int(
+        os.getenv("MAX_CONCURRENCY", "3")
+    )
+
+    cooldown = int(
+        os.getenv("RATE_LIMIT_COOLDOWN", "65")
+    )
+
+    if max_concurrency < 1:
+        raise ValueError(
+            "MAX_CONCURRENCY must be at least 1."
+        )
+
+    if cooldown < 0:
+        raise ValueError(
+            "RATE_LIMIT_COOLDOWN cannot be negative."
+        )
 
     # Step 1: Sequential execution
     sequential_results, sequential_time = (
         await run_sequential()
     )
 
-    # Cooldown to allow the API rate-limit window to reset.
-    print(
-        "\nWaiting 65 seconds for the API "
-        "rate-limit window to reset..."
-    )
+    # Cooldown to reduce API rate-limit conflicts
+    if cooldown > 0:
 
-    await asyncio.sleep(65)
+        print(
+            f"\nWaiting {cooldown} seconds for the API "
+            "rate-limit window to reset..."
+        )
+
+        await asyncio.sleep(cooldown)
 
     # Step 2: Parallel execution
     parallel_results, parallel_time = (
         await run_parallel(
-            max_concurrency=3
+            max_concurrency=max_concurrency
         )
     )
 

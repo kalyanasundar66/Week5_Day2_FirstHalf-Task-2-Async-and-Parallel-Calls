@@ -29,8 +29,9 @@ async def run_parallel_with_progress(
 
     start_time = time.perf_counter()
 
+    # Create actual asyncio Task objects.
     tasks = [
-        limited_request(question)
+        asyncio.create_task(limited_request(question))
         for question in questions
     ]
 
@@ -44,11 +45,17 @@ async def run_parallel_with_progress(
 
     except BaseException:
 
-        # Cancel unfinished tasks if interrupted.
+        # Cancel all unfinished tasks.
         for task in tasks:
-            if isinstance(task, asyncio.Task):
-                if not task.done():
-                    task.cancel()
+
+            if not task.done():
+                task.cancel()
+
+        # Wait for cancelled tasks to finish cleanup.
+        await asyncio.gather(
+            *tasks,
+            return_exceptions=True
+        )
 
         raise
 
